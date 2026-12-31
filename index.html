@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Любимой сестре</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1633}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Ёлка с сердцем и слова «любимой сестре» на разных языках"></canvas>
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const words = ["Любимой сестре","To my beloved sister","À ma sœur chérie","Para mi querida hermana",
+"Alla mia cara sorella","Für meine liebe Schwester","Para minha querida irmã","Sevgili kız kardeşime",
+"Сүйікті қарындасыма","Коханій сестрі","사랑하는 여동생에게","大好きな妹へ","致亲爱的姐妹","إلى أختي الحبيبة",
+"לאחותי האהובה","मेरी प्यारी बहन के लिए","Στην αγαπημένη μου αδελφή","Dla ukochanej siostry",
+"Voor mijn lieve zus","Till min älskade syster","Gửi em gái yêu quý","Kwa dada mpendwa"];
+
+const c = document.getElementById('c'), x = c.getContext('2d');
+let W, H, S, dots = [], bursts = [];
+function resize(){
+  const d = window.devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  c.width = W*d; c.height = H*d; x.setTransform(d,0,0,d,0,0);
+  S = Math.min(W/36, H/48);
+}
+addEventListener('resize', resize); resize();
+
+// ёлка: ярусы, ствол, игрушки и сердце на макушке
+function add(hx,hy,hue,light,r,delay,heart){
+  dots.push({hx,hy,hue,light,r,delay,heart,sx:(Math.random()-.5)*80,sy:(Math.random()-.5)*100});
+}
+const tiers=[[-12,-3,8],[-7,5,11],[-1,13,14]];
+for(const [top,bot,half] of tiers){
+  for(let i=0;i<360;i++){
+    const k=Math.sqrt(Math.random()), y=top+(bot-top)*k;
+    const toy=i%18===0;
+    add((Math.random()*2-1)*half*k, y, toy?[0,45,200,320][(i/18)%4]:125+Math.random()*30,
+      toy?65:38+Math.random()*15, toy?4:1.2+Math.random()*1.8, (13-y)/20+Math.random()*.3);
+  }
+}
+for(let i=0;i<80;i++) add((Math.random()*4-2), 13+Math.random()*4, 25, 32, 2, Math.random()*.3);
+for(let i=0;i<260;i++){
+  const t=Math.random()*Math.PI*2, k=(i<130?1:Math.sqrt(Math.random()))*.3;
+  add(16*Math.sin(t)**3*k,
+    -14.5-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))*k,
+    345, 62, 1.5+Math.random()*1.5, 1.8+Math.random()*.4, true);
+}
+
+const floats=[]; let next=0, last=2.4, start=null;
+function addWord(t){
+  const text=words[next++ % words.length];
+  const top = next%2===0;               // по очереди над и под сердцем
+  const y = H/2 + (top?-1:1)*(S*18 + Math.random()*Math.max(10,H/2-S*18-60));
+  floats.push({text,y,x:.5+(Math.random()-.5)*.4,born:t,size:18+Math.random()*10});
+}
+
+c.addEventListener('pointerdown',e=>{
+  for(let i=0;i<18;i++){
+    const a=Math.random()*6.28, v=40+Math.random()*120;
+    bursts.push({x:e.clientX,y:e.clientY,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1});
+  }
+  tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred('light');
+});
+
+let prev=0;
+function frame(ms){
+  if(start===null) start=ms;
+  const t=(ms-start)/1000, dt=Math.min(.05,t-prev); prev=t;
+  x.clearRect(0,0,W,H);
+
+  const beat = t>3 ? 1+.07*Math.max(0,Math.sin(t*5))**6 : 1;
+  for(const p of dots){
+    const q=Math.min(1,Math.max(0,(t-p.delay)/1.8)), e=1-(1-q)**3;
+    const b=p.heart?beat:1, cy=p.heart?-14.5:0;
+    const px=W/2+(p.sx+(p.hx-p.sx)*e)*S*b;
+    const py=H/2+(cy+(p.sy+(p.hy-cy-p.sy)*e)*b)*S;
+    x.fillStyle=`hsla(${p.hue},85%,${p.light}%,${.25+.75*e})`;
+    x.beginPath(); x.arc(px,py,p.r,0,7); x.fill();
+  }
+
+  if(t>last){ addWord(t); last=t+.8; }
+  x.textAlign='center'; x.textBaseline='middle';
+  for(let i=floats.length-1;i>=0;i--){
+    const f=floats[i], age=(t-f.born)/3.6;
+    if(age>=1){floats.splice(i,1);continue;}
+    x.globalAlpha=Math.sin(age*Math.PI);
+    x.font=`italic ${f.size}px Georgia, serif`;
+    const half=x.measureText(f.text).width/2+10;
+    const fx=Math.max(half,Math.min(W-half,f.x*W));
+    x.fillStyle='#ffe3ee';
+    x.fillText(f.text,fx,f.y-age*24,W-20);
+  }
+  x.globalAlpha=1;
+
+  for(let i=bursts.length-1;i>=0;i--){
+    const b=bursts[i]; b.life-=dt;
+    if(b.life<=0){bursts.splice(i,1);continue;}
+    b.x+=b.vx*dt; b.y+=b.vy*dt;
+    x.globalAlpha=b.life; x.font='18px serif';
+    x.fillStyle='#ff5c93'; x.fillText('♥',b.x,b.y);
+  }
+  x.globalAlpha=1;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
